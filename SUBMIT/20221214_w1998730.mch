@@ -7,7 +7,7 @@ SETS
     GAME_STATE = {setting_up, playing, player1_wins, player2_wins};
     RESULT = {success, hit, miss, sunk, error_submarine_not_placed, error_destroyer_not_placed, 
               error_cruiser_already_placed, error_destroyer_already_placed, error_submarine_already_placed,
-              error_ship_overlap, error_setup_not_complete, error_out_of_bounds}
+              error_ship_overlap, error_setup_not_complete, error_out_of_bounds, error_not_your_turn}
 
 CONSTANTS
     GridSize,
@@ -27,6 +27,7 @@ VARIABLES
     player2_deployed,
     player1_shots_count,
     player2_shots_count,
+    currentPlayer,
     gameState
 
 INVARIANT
@@ -36,6 +37,7 @@ INVARIANT
     player2_deployed <: SHIP_TYPE &
     player1_shots_count : NAT &
     player2_shots_count : NAT &
+    currentPlayer : PLAYER &
     gameState : GAME_STATE &
     
     /* Deployment order is respected */
@@ -51,6 +53,7 @@ INITIALISATION
     player2_deployed := {} ||
     player1_shots_count := 0 ||
     player2_shots_count := 0 ||
+    currentPlayer := player1 ||
     gameState := setting_up
 
 OPERATIONS
@@ -274,7 +277,9 @@ OPERATIONS
             target : NAT * NAT &
             gameState = playing
         THEN
-            IF target /: Grid THEN
+            IF player /= currentPlayer THEN
+                report := error_not_your_turn
+            ELSIF target /: Grid THEN
                 report := error_out_of_bounds
             ELSIF player = player1 THEN
                 player1_shots_count := player1_shots_count + 1 ||
@@ -288,14 +293,17 @@ OPERATIONS
                                     gameState := player1_wins ||
                                     report := sunk
                                 ELSE
+                                    currentPlayer := player2 ||
                                     report := sunk
                                 END
                             ELSE
+                                currentPlayer := player2 ||
                                 report := hit
                             END
                         END
                     END
                 ELSE
+                    currentPlayer := player2 ||
                     report := miss
                 END
             ELSE
@@ -310,14 +318,17 @@ OPERATIONS
                                     gameState := player2_wins ||
                                     report := sunk
                                 ELSE
+                                    currentPlayer := player1 ||
                                     report := sunk
                                 END
                             ELSE
+                                currentPlayer := player1 ||
                                 report := hit
                             END
                         END
                     END
                 ELSE
+                    currentPlayer := player1 ||
                     report := miss
                 END
             END
