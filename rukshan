@@ -1,0 +1,253 @@
+/* Battleships
+ * Author: Rukshan Dias
+ * Creation date: 11/8/2024
+ */
+MACHINE
+    Battleships
+
+SETS
+    PLAYER = {player1, player2};
+    GAME_STATUS = {Both_Players_Not_Deploy, Player1_Not_Deploy, Player2_Not_Deploy,
+        Ongoing, Player1_Won, Player2_Won};
+    DEPLOY_REPORT = {Success, Error_Already_Deploy};
+    SHOOT_REPORT = {Error_Already_Shot, Hit_Shot, Miss_Shot};
+    ACTIONS = {Deploy, Hit, Miss}
+    
+DEFINITIONS
+    // Does the board can deploy more ships
+    isAvailableToDeploy(board) == (board:Grid +-> ACTIONS) & (card(board |> {Deploy}) < Fleet_amount) ;
+    
+    // Does the given position in given board is deployed
+    isPositionDeployed(board,position) == ((board:Grid +-> ACTIONS) & (position: Grid)) & (board[{position}] = {Deploy});
+   
+    // Does there're no ships left in the given board 
+    isNoShipsLeft(board) == (board:Grid +-> ACTIONS) & (card(board |> {Deploy}) = 0);
+    
+    
+    
+    // ANIMATIONS
+    ANIMATION_FUNCTION1 == ({ row, col, img |  col:(1..(GridSize+11)) & row:(1..GridSize) & img=13 } );
+    ANIMATION_FUNCTION2 == ({ row, col, img |  col:(1..(GridSize+10)) & img=12 & row=0} );
+    ANIMATION_FUNCTION3 == ({ row, col, img |   img=11 & player_1_board((col |-> 11-row))= Deploy } );
+    ANIMATION_FUNCTION4 == ({ row, col, img |  img=11 & player_2_board((col-11 |-> 11-row))= Deploy } );
+    
+    ANIMATION_FUNCTION5 == ({ row,col, img | img=14 & player_1_board((col |-> 11-row))= Hit } );
+    ANIMATION_FUNCTION6 == ({ row,col, img | img=14 & player_2_board((col-11 |-> 11-row))= Hit } );
+    ANIMATION_FUNCTION7 == ({ row,col, img | img=15 & player_1_board((col |-> 11-row))= Miss } );
+    ANIMATION_FUNCTION8 == ({ row,col, img | img=15 & player_2_board((col-11 |-> 11-row))= Miss } );  
+    
+    ANIMATION_FUNCTION9 == ( {row,col, img| row=0 & col=0 & img=16 & #p.(p:PLAYER & p=player1)} );
+    ANIMATION_FUNCTION10 == ( {row,col, img| row=0 & col=11 & img=17 & #p.(p:PLAYER & p=player2)} );
+
+    ANIMATION_FUNCTION11 == ( {row,col, img| row=0 & col=2 & img=19 & (currentPlayer=player1 )} );
+    ANIMATION_FUNCTION12 == ( {row,col, img| row=0 & col=13 & img=19 & (currentPlayer=player2 )} );
+    
+    ANIMATION_FUNCTION13 == ( {row,col, img| row=0 & col=2 & img=18 & game_status=Player1_Won} );
+    ANIMATION_FUNCTION14 == ( {row,col, img| row=0 & col=13 & img=18 & game_status=Player2_Won} );
+    
+    
+    ANIMATION_FUNCTION15 == ({rr, cc, img | rr = 11 & cc :(1..10) & img = cc });
+    ANIMATION_FUNCTION16 == ({rr, cc, img | rr = 11 & cc :(11..21) & img = cc-11 });
+    
+    ANIMATION_FUNCTION17 == ({rr, cc, img | rr : (1..10) & cc = 0 & img = 11-rr });
+    ANIMATION_FUNCTION18 == ({rr, cc, img | rr : (1..10) & cc = 11 & img = 11-rr });
+    ANIMATION_FUNCTION19 == ({rr, cc, img | rr = 11 & (cc =0 or cc = 11) & img = 12 });
+    
+    // Images for animations
+    ANIMATION_IMG1 == "imgs/numbers/1.png";
+    ANIMATION_IMG2 == "imgs/numbers/2.png";
+    ANIMATION_IMG3 == "imgs/numbers/3.png";
+    ANIMATION_IMG4 == "imgs/numbers/4.png";
+    ANIMATION_IMG5 == "imgs/numbers/5.png";
+    ANIMATION_IMG6 == "imgs/numbers/6.png";
+    ANIMATION_IMG7 == "imgs/numbers/7.png";
+    ANIMATION_IMG8 == "imgs/numbers/8.png";
+    ANIMATION_IMG9 == "imgs/numbers/9.png";
+    ANIMATION_IMG10 == "imgs/numbers/10.png";
+    
+    ANIMATION_IMG11 == "imgs/ship.png";
+    ANIMATION_IMG12 == "imgs/white.png"; 
+    ANIMATION_IMG13 == "imgs/square.png"; 
+    ANIMATION_IMG14 == "imgs/hit.png"; 
+    ANIMATION_IMG15 == "imgs/miss.png";
+    ANIMATION_IMG16 == "imgs/player1.png";
+    ANIMATION_IMG17 == "imgs/player2.png";
+    ANIMATION_IMG18 == "imgs/badge.png";
+    ANIMATION_IMG19 == "imgs/currentPlayer.png";
+    
+    
+CONSTANTS
+    GridSize,
+    Grid,
+    Fleet_amount,
+    DeployState // contains all state related to Deploy
+
+PROPERTIES
+    GridSize : NAT1 & GridSize = 10 &
+    Grid : NAT1 <-> NAT1 & Grid = (1..GridSize) * (1..GridSize) &
+    Fleet_amount: NAT & Fleet_amount = 3 &
+    DeployState <: GAME_STATUS & DeployState = {Both_Players_Not_Deploy, Player1_Not_Deploy, Player2_Not_Deploy}
+    
+VARIABLES
+    player_1_board,player_2_board,
+    game_status , 
+    currentPlayer
+    
+INVARIANT
+    player_1_board: Grid +-> ACTIONS &
+    player_2_board: Grid +-> ACTIONS &
+
+    card(player_1_board |> {Deploy}) <= Fleet_amount &
+    card(player_2_board |> {Deploy}) <= Fleet_amount &
+    card(player_1_board |> {Hit}) <= Fleet_amount &
+    card(player_2_board |> {Hit}) <= Fleet_amount &
+    
+    game_status : GAME_STATUS &
+    currentPlayer: PLAYER
+
+INITIALISATION
+    player_1_board,player_2_board := {},{} ||
+    game_status := Both_Players_Not_Deploy ||
+    currentPlayer := player1
+    
+OPERATIONS
+    
+    /** Deploying fleets
+        * get player & grid position as parameters
+        * Assumption: player 1 will start deployment.
+        *             player will deploy fleets one at a time
+        *            (deploying at once can not visualize in proB)
+        */
+    report <-- deployFleet(player, positions)=
+        PRE
+            player = currentPlayer &
+            positions: Grid &
+            game_status : DeployState &
+            report : DEPLOY_REPORT
+        THEN
+
+         IF (player = player1 & not(isPositionDeployed(player_1_board,positions))) THEN
+				player_1_board := player_1_board <+ {positions |-> Deploy} ||
+				IF not(isAvailableToDeploy(player_1_board <+ {positions |-> Deploy})) THEN
+					currentPlayer := player2 ||
+					report, game_status := Success,Player2_Not_Deploy 
+	        ELSE
+	           report, game_status := Success,Both_Players_Not_Deploy 
+	      	END
+			
+	      ELSIF (player = player2 & not(isPositionDeployed(player_2_board,positions))) THEN
+				player_2_board := player_2_board <+ {positions |-> Deploy} ||
+
+				IF not(isAvailableToDeploy(player_2_board <+ {positions |-> Deploy})) THEN
+					currentPlayer := player1 ||
+					report, game_status := Success,Ongoing
+				ELSE
+	    			report, game_status := Success,Player2_Not_Deploy
+	      	END
+	   
+		   ELSE
+    		  report := Error_Already_Deploy
+	      END
+	  
+        END;
+    
+    
+    /** Shooting
+        * get target square as parameter
+        * detect the player using currentPlayer variable
+        *
+        */
+    report <-- playerShoots(target)=
+        PRE
+            target: Grid &
+            game_status = Ongoing &
+            report : SHOOT_REPORT
+        THEN
+
+        IF (currentPlayer = player2) THEN // if player2 consider player1 board for shooting
+	        IF (isPositionDeployed(player_1_board,target)) THEN // if ship delected marks as Hit
+					player_1_board := player_1_board <+ {target |-> Hit} ||
+					IF (isNoShipsLeft(player_1_board <+ {target |-> Hit})) THEN
+				    report,game_status := Hit_Shot, Player2_Won
+					ELSE
+				    currentPlayer := player1 ||
+				    report,game_status := Hit_Shot, Ongoing
+					END
+				ELSE
+				    IF (player_1_board[{target}] = {}) THEN // if position is empty mark as Miss
+    				    player_1_board := player_1_board <+ {target |-> Miss} ||
+    				    currentPlayer := player1 ||
+    				    report,game_status := Miss_Shot, Ongoing
+    				ELSE
+    				    report,game_status := Error_Already_Shot, Ongoing
+    				END
+				END
+
+		   ELSIF (currentPlayer = player1) THEN // if player1 consider player2 board for shooting
+				IF (isPositionDeployed(player_2_board,target)) THEN // if ship delected marks as Hit
+					player_2_board := player_2_board <+ {target |-> Hit} ||
+					IF (isNoShipsLeft(player_2_board <+ {target |-> Hit})) THEN
+				    report,game_status := Hit_Shot, Player1_Won
+					ELSE
+				    currentPlayer := player2 ||
+				    report,game_status := Hit_Shot, Ongoing
+					END
+				ELSE
+				    IF (player_2_board[{target}] = {}) THEN // if position is empty mark as Miss
+    				    player_2_board := player_2_board <+ {target |-> Miss} ||
+    				    currentPlayer := player2 ||
+    				    report,game_status := Miss_Shot, Ongoing
+    				ELSE
+    				    report,game_status := Error_Already_Shot, Ongoing // shooting to already shot position
+    				END
+				END
+
+	   END
+	   
+        END;
+        
+        
+        /** get ship locations
+        *  include player as parameter
+        */
+        shipSquares <-- shipLocations(player)=
+        PRE
+            player : PLAYER
+        THEN
+            IF (player = player1)THEN
+                shipSquares := player_1_board~[{Deploy}] // get positions using inverse of board
+
+            ELSE
+                shipSquares := player_2_board~[{Deploy}]
+            END
+        END;
+        
+        
+        // Get ships left
+        shipCounts <-- shipsLeft=
+        BEGIN
+            shipCounts := {player1 |-> card(player_1_board |> {Deploy}), player2 |-> card(player_2_board |> {Deploy})}
+        END;
+        
+                
+        // get no of shots taken
+        shotCount <-- shotsTaken(player)=
+        PRE
+            player : PLAYER &
+            {game_status} /<: DeployState // Do not display method in Deploy state
+        THEN
+            IF(player = player1)THEN
+                shotCount := card(player_2_board |> {Hit}) + card(player_2_board |> {Miss})
+            ELSE
+                shotCount := card(player_1_board |> {Hit}) + card(player_1_board |> {Miss})
+            END
+        END;      
+        
+        
+        // Game Status
+        report <-- gameStatus=
+        BEGIN
+            report := game_status
+        END
+
+END
